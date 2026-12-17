@@ -115,6 +115,10 @@ func (r *syncRepository) GetNextPayment(ctx context.Context, polizaID int64) (*t
 	return next, err
 }
 
+// Antes se registraban pagos por cambios de hora en el mismo día. Aplicar
+// el mismo criterio de avance de fecha ISO al resumen y al detalle históricos.
+const syncEventoVisibleSQL = "(se.tipo <> 'pago' OR se.valor_nuevo > se.valor_anterior)"
+
 func (r *syncRepository) ListRuns(ctx context.Context, agenteID, limit int) ([]SyncRunSummary, error) {
 	var runs []SyncRunSummary
 	err := r.db.WithContext(ctx).Raw(`
@@ -123,7 +127,7 @@ func (r *syncRepository) ListRuns(ctx context.Context, agenteID, limit int) ([]S
 			COUNT(se.evento_id) FILTER (WHERE se.tipo = 'estatus') AS estatus,
 			COUNT(se.evento_id) FILTER (WHERE se.tipo = 'alta')    AS altas
 		FROM sync_runs sr
-		LEFT JOIN sync_eventos se ON se.sync_id = sr.sync_id
+		LEFT JOIN sync_eventos se ON se.sync_id = sr.sync_id AND `+syncEventoVisibleSQL+`
 		WHERE sr.agente_id = ?
 		GROUP BY sr.sync_id
 		ORDER BY sr.started_at DESC
@@ -145,7 +149,7 @@ func (r *syncRepository) GetRunEventos(ctx context.Context, syncID, agenteID int
 			), '') AS asegurado
 		FROM sync_eventos se
 		JOIN polizas p ON p.poliza_id = se.poliza_id
-		WHERE se.sync_id = ? AND se.agente_id = ?
+		WHERE se.sync_id = ? AND se.agente_id = ? AND `+syncEventoVisibleSQL+`
 		ORDER BY se.tipo, p.numpoliza`, syncID, agenteID).
 		Scan(&eventos).Error
 	return eventos, err
