@@ -153,9 +153,14 @@ func ApiGetSyncRunEventos(w http.ResponseWriter, r *http.Request) {
 func recordResyncEventos(ctx context.Context, agenteID int, syncID *int, polizaID int64,
 	oldEstatus, newEstatus string, oldNext, newNext *time.Time) {
 	var eventos []models.SyncEvento
-	if oldNext != nil && newNext != nil && newNext.After(*oldNext) {
-		eventos = append(eventos, newSyncEvento(agenteID, syncID, polizaID, models.SyncEventoPago,
-			oldNext.UTC().Format("2006-01-02"), newNext.UTC().Format("2006-01-02")))
+	if oldNext != nil && newNext != nil {
+		// La fecha estimada y el recibo pueden tener horas distintas para
+		// el mismo vencimiento. Comparar los días ISO que muestra el historial.
+		anterior := oldNext.UTC().Format(time.DateOnly)
+		nuevo := newNext.UTC().Format(time.DateOnly)
+		if nuevo > anterior {
+			eventos = append(eventos, newSyncEvento(agenteID, syncID, polizaID, models.SyncEventoPago, anterior, nuevo))
+		}
 	}
 	if oldEstatus != "" && newEstatus != "" && oldEstatus != newEstatus {
 		eventos = append(eventos, newSyncEvento(agenteID, syncID, polizaID, models.SyncEventoEstatus,
